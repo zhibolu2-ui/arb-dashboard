@@ -1,0 +1,13 @@
+# 数据采集
+httpx>=0.28.0
+aiohttp>=3.10.0
+python-dotenv>=1.0.0
+
+# UI
+streamlit>=1.39.0
+pandas>=2.2.0
+plotly>=5.24.0
+matplotlib>=3.8.0          # streamlit dataframe 渐变染色需要
+
+# 通知（可选）
+requests>=2.32.0

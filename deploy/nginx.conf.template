@@ -1,0 +1,68 @@
+# arb_dashboard 反代 + 自签 HTTPS + Basic Auth
+# 部署脚本会用 sed 把 __PORT__ / __PREFIX__ / __SERVER_NAME__ 替换成实际值
+
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen __PORT__ ssl;
+    listen [::]:__PORT__ ssl;
+    server_name __SERVER_NAME__;
+
+    # 自签证书（部署脚本生成）
+    ssl_certificate     /etc/nginx/arb_dashboard/cert.pem;
+    ssl_certificate_key /etc/nginx/arb_dashboard/key.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_ciphers         HIGH:!aNULL:!MD5;
+
+    # 安全 header
+    add_header X-Frame-Options DENY always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # 仅放行带随机后缀的路径（拒绝裸 IP 直访）
+    location = / {
+        return 404;
+    }
+
+    location /__PREFIX__ {
+        # nginx Basic Auth（账号密码部署时生成）
+        auth_basic           "arb_dashboard";
+        auth_basic_user_file /etc/nginx/arb_dashboard/htpasswd;
+
+        # 把 /__PREFIX__/foo 改写成 /foo 给 streamlit
+        rewrite ^/__PREFIX__/?(.*)$ /$1 break;
+
+        proxy_pass http://127.0.0.1:8501;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+
+        # streamlit 用 websocket
+        proxy_http_version 1.1;
+        proxy_set_header   Upgrade $http_upgrade;
+        proxy_set_header   Connection "upgrade";
+        proxy_read_timeout 86400;
+    }
+
+    # streamlit 静态资源也走 prefix（部分版本会请求 /_stcore/...）
+    location /_stcore/ {
+        auth_basic off;
+        proxy_pass http://127.0.0.1:8501;
+        proxy_set_header Host $host;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+
+    location /static/ {
+        auth_basic off;
+        proxy_pass http://127.0.0.1:8501;
+    }
+}
